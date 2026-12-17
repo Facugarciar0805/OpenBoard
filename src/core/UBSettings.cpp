@@ -637,6 +637,21 @@ void UBSettings::setPenWidthIndex(int index)
 }
 
 
+int UBSettings::penLineStyleIndex()
+{
+    return value("Board/PenLineStyleIndex", 0).toInt();
+}
+
+
+void UBSettings::setPenLineStyleIndex(int index)
+{
+    if (index != penLineStyleIndex())
+    {
+        setValue("Board/PenLineStyleIndex", index);
+    }
+}
+
+
 qreal UBSettings::currentPenWidth()
 {
     qreal width = 0;

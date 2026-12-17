@@ -486,6 +486,10 @@ signals:
         QPointF mShapeHoldAnchor;
         bool mShapeLocked;
 
+        qreal mDashDistance;
+        bool mDashDrawing;
+        QPointF mDashLastPoint;
+
     private slots:
         void onShapeHoldTimeout();
 };

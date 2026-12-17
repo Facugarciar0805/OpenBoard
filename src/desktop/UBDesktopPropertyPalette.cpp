@@ -103,6 +103,26 @@ UBDesktopPenPalette::UBDesktopPenPalette(QWidget *parent, UBRightPalette* rightP
     onParentMaximized();
 
     layout()->addWidget(lineWidthChoice);
+
+    // Setup line style choice widget
+    QList<QAction *> lineStyleActions;
+    lineStyleActions.append(UBApplication::mainWindow->actionLineSolid);
+    lineStyleActions.append(UBApplication::mainWindow->actionLineDashed);
+    lineStyleActions.append(UBApplication::mainWindow->actionLineDotted);
+
+    UBToolbarButtonGroup *lineStyleChoice =
+            new UBToolbarButtonGroup(UBApplication::mainWindow->boardToolBar, lineStyleActions, objectNamePrefix);
+    lineStyleChoice->displayText(false);
+
+    connect(lineStyleChoice, SIGNAL(activated(int)), UBDrawingController::drawingController(), SLOT(setLineStyleIndex(int)));
+    connect(lineStyleChoice, SIGNAL(activated(int)), this, SLOT(close()));
+    connect(UBDrawingController::drawingController(), SIGNAL(lineStyleIndexChanged(int)), lineStyleChoice, SLOT(setCurrentIndex(int)));
+    connect(UBDrawingController::drawingController(), SIGNAL(lineStyleIndexChanged(int)), this, SLOT(close()));
+
+    int initialLineStyle = qBound(0, UBSettings::settings()->penLineStyleIndex(), lineStyleActions.size() - 1);
+    lineStyleChoice->setCurrentIndex(initialLineStyle);
+
+    layout()->addWidget(lineStyleChoice);
 }
 
 

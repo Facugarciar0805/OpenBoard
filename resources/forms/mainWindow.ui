@@ -429,6 +429,54 @@
     <string>Large Line</string>
    </property>
   </action>
+  <action name="actionLineSolid">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="checked">
+    <bool>true</bool>
+   </property>
+   <property name="icon">
+    <iconset resource="../OpenBoard.qrc">
+     <normaloff>:/images/toolbar/solidLine.png</normaloff>:/images/toolbar/solidLine.png</iconset>
+   </property>
+   <property name="text">
+    <string>Style</string>
+   </property>
+   <property name="toolTip">
+    <string>Solid Line</string>
+   </property>
+  </action>
+  <action name="actionLineDashed">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="icon">
+    <iconset resource="../OpenBoard.qrc">
+     <normaloff>:/images/toolbar/dashedLine.png</normaloff>:/images/toolbar/dashedLine.png</iconset>
+   </property>
+   <property name="text">
+    <string>Style</string>
+   </property>
+   <property name="toolTip">
+    <string>Dashed Line</string>
+   </property>
+  </action>
+  <action name="actionLineDotted">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="icon">
+    <iconset resource="../OpenBoard.qrc">
+     <normaloff>:/images/toolbar/dottedLine.png</normaloff>:/images/toolbar/dottedLine.png</iconset>
+   </property>
+   <property name="text">
+    <string>Style</string>
+   </property>
+   <property name="toolTip">
+    <string>Dotted Line</string>
+   </property>
+  </action>
   <action name="actionQuit">
    <property name="icon">
     <iconset resource="../OpenBoard.qrc">

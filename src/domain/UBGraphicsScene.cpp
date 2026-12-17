@@ -346,6 +346,8 @@ UBGraphicsScene::UBGraphicsScene(std::shared_ptr<UBDocumentProxy> document, bool
     , mShapeHoldTimer(new QTimer(this))
     , mShapeHoldAnchor(QPointF())
     , mShapeLocked(false)
+    , mDashDistance(0.0)
+    , mDashDrawing(true)
 {
     mShapeHoldTimer->setSingleShot(true);
     connect(mShapeHoldTimer, &QTimer::timeout, this, &UBGraphicsScene::onShapeHoldTimeout);
@@ -471,6 +473,10 @@ bool UBGraphicsScene::inputDevicePress(const QPointF& scenePos, const qreal& pre
                 }
 
                 moveTo(pos);
+                int lineStyle = UBDrawingController::drawingController()->currentToolLineStyleIndex();
+                mDashLastPoint = pos;
+                mDashDistance = 0.0;
+                mDashDrawing = (lineStyle != UBLineStyle::Dotted);
                 drawLineTo(pos, width, isLine);
 
                 mCurrentStroke->addPoint(pos, width);
@@ -562,13 +568,13 @@ bool UBGraphicsScene::inputDeviceMove(const QPointF& scenePos, const qreal& pres
                 if(NULL != mpLastPolygon && NULL != mCurrentStroke && mAddedItems.size() > 0){
                     UBCoreGraphicsScene::removeItemFromDeletion(mpLastPolygon);
                     mAddedItems.remove(mpLastPolygon);
-                    mCurrentStroke->remove(mpLastPolygon);
-                    if (mCurrentStroke->polygons().empty()){
-                        delete mCurrentStroke;
+                    if (mpLastPolygon->stroke() == mCurrentStroke && mCurrentStroke->polygons().size() == 1){
                         mCurrentStroke = NULL;
                     }
+                    mpLastPolygon->clearStroke();
                     removeItem(mpLastPolygon);
                     mPreviousPolygonItems.removeAll(mpLastPolygon);
+                    mpLastPolygon = NULL;
                 }
 
                 // ------------------------------------------------------------------------
@@ -626,78 +632,134 @@ bool UBGraphicsScene::inputDeviceMove(const QPointF& scenePos, const qreal& pres
             }
 
             else {
-                int shapeMode = 0;
-                if (currentTool == UBStylusTool::Pen) {
-                    shapeMode = UBSettings::settings()->boardPenShapeRecognitionMode->get().toInt();
-                } else if (currentTool == UBStylusTool::Marker) {
-                    shapeMode = UBSettings::settings()->boardMarkerShapeRecognitionMode->get().toInt();
-                }
+                int lineStyle = (currentTool == UBStylusTool::Pen) ? dc->currentToolLineStyleIndex() : UBLineStyle::Solid;
 
-                if (shapeMode == 1) {
-                    if (mShapeLocked) {
-                        accepted = true;
-                        return accepted;
+                if (lineStyle == UBLineStyle::Solid) {
+                    int shapeMode = 0;
+                    if (currentTool == UBStylusTool::Pen) {
+                        shapeMode = UBSettings::settings()->boardPenShapeRecognitionMode->get().toInt();
+                    } else if (currentTool == UBStylusTool::Marker) {
+                        shapeMode = UBSettings::settings()->boardMarkerShapeRecognitionMode->get().toInt();
                     }
 
-                    qreal scaleFactor = UBApplication::boardController->systemScaleFactor() * UBApplication::boardController->currentZoom();
-                    qreal tolerance = UBSettings::settings()->boardShapeRecognitionHoldTolerance->get().toReal();
-                    int holdTime = UBSettings::settings()->boardShapeRecognitionHoldTime->get().toInt();
+                    if (shapeMode == 1) {
+                        if (mShapeLocked) {
+                            accepted = true;
+                            return accepted;
+                        }
 
-                    if (!mShapeHoldTimer->isActive()) {
-                        mShapeHoldAnchor = scenePos;
-                        mShapeHoldTimer->start(holdTime);
-                    } else {
-                        qreal distPixels = QLineF(mShapeHoldAnchor, scenePos).length() * scaleFactor;
-                        if (distPixels > tolerance) {
+                        qreal scaleFactor = UBApplication::boardController->systemScaleFactor() * UBApplication::boardController->currentZoom();
+                        qreal tolerance = UBSettings::settings()->boardShapeRecognitionHoldTolerance->get().toReal();
+                        int holdTime = UBSettings::settings()->boardShapeRecognitionHoldTime->get().toInt();
+
+                        if (!mShapeHoldTimer->isActive()) {
                             mShapeHoldAnchor = scenePos;
                             mShapeHoldTimer->start(holdTime);
+                        } else {
+                            qreal distPixels = QLineF(mShapeHoldAnchor, scenePos).length() * scaleFactor;
+                            if (distPixels > tolerance) {
+                                mShapeHoldAnchor = scenePos;
+                                mShapeHoldTimer->start(holdTime);
+                            }
                         }
                     }
                 }
 
-                bool interpolate = false;
-
-                if ((currentTool == UBStylusTool::Pen && UBSettings::settings()->boardInterpolatePenStrokes->get().toBool())
-                    || (currentTool == UBStylusTool::Marker && UBSettings::settings()->boardInterpolateMarkerStrokes->get().toBool()))
+                if (lineStyle != UBLineStyle::Solid)
                 {
-                    interpolate = true;
+                    QLineF moveSeg(mDashLastPoint, scenePos);
+                    qreal totalDist = moveSeg.length();
+
+                    if (totalDist > 1e-3 && width > 0.0)
+                    {
+                        qreal dashLen = (lineStyle == UBLineStyle::Dashed) ? (width * 4.0) : qMax(width * 0.1, 0.01);
+                        qreal gapLen = width * 2.5;
+                        qreal startW = (mPreviousWidth > 0.0) ? mPreviousWidth : width;
+
+                        QPointF currPt = mDashLastPoint;
+                        qreal walked = 0.0;
+
+                        while (walked < totalDist - 1e-6)
+                        {
+                            qreal phaseTarget = mDashDrawing ? dashLen : gapLen;
+                            qreal needed = phaseTarget - mDashDistance;
+                            qreal remaining = totalDist - walked;
+                            qreal step = qMin(remaining, needed);
+
+                            qreal tEnd = (walked + step) / totalDist;
+                            QPointF nextPt = moveSeg.pointAt(tEnd);
+
+                            if (mDashDrawing)
+                            {
+                                qreal w0 = startW + (width - startW) * (walked / totalDist);
+                                qreal w1 = startW + (width - startW) * tEnd;
+                                UBGraphicsPolygonItem* poly = polygonToPolygonItem(
+                                    UBGeometryUtils::lineToPolygon(QLineF(currPt, nextPt), w0, w1));
+                                addPolygonItemToCurrentStroke(poly);
+                            }
+
+                            currPt = nextPt;
+                            walked += step;
+                            mDashDistance += step;
+
+                            if (mDashDistance >= phaseTarget - 1e-6)
+                            {
+                                mDashDistance = 0.0;
+                                mDashDrawing = !mDashDrawing;
+                            }
+                        }
+
+                        mDashLastPoint = scenePos;
+                        mPreviousPoint = scenePos;
+                        mPreviousWidth = width;
+                    }
                 }
+                else
+                {
+                    bool interpolate = false;
 
-
-                // Don't draw segments smaller than a certain length. This can help with performance
-                // (less polygons to draw) but mostly with making the curve look smooth.
-
-                qreal antiScaleRatio = 1./(UBApplication::boardController->systemScaleFactor() * UBApplication::boardController->currentZoom());
-                qreal MIN_DISTANCE = 10*antiScaleRatio; // arbitrary. Move to settings if relevant.
-                qreal distance = QLineF(mPreviousPoint, scenePos).length();
-
-                mDistanceFromLastStrokePoint += distance;
-
-                if (mDistanceFromLastStrokePoint > MIN_DISTANCE) {
-                    QList<QPair<QPointF, qreal> > newPoints = mCurrentStroke->addPoint(scenePos, width, interpolate);
-                    if (newPoints.length() > 1)
-                        drawCurve(newPoints);
-
-                    mDistanceFromLastStrokePoint = 0;
-                }
-
-                if (interpolate) {
-                    // Bezier curves aren't drawn all the way to the scenePos (they stop halfway between the previous and
-                    // current scenePos), so we add a line from the last drawn position in the stroke and the
-                    // scenePos, to make the drawing feel more responsive. This line is then deleted if a new segment is
-                    // added to the stroke. (Or it is added to the stroke when we stop drawing)
-
-                    if (mTempPolygon) {
-                        removeItem(mTempPolygon);
-                        mTempPolygon = NULL;
+                    if ((currentTool == UBStylusTool::Pen && UBSettings::settings()->boardInterpolatePenStrokes->get().toBool())
+                        || (currentTool == UBStylusTool::Marker && UBSettings::settings()->boardInterpolateMarkerStrokes->get().toBool()))
+                    {
+                        interpolate = true;
                     }
 
-                    if (!mCurrentStroke->points().empty())
-                    {
-                        QPointF lastDrawnPoint = mCurrentStroke->points().last().first;
 
-                        mTempPolygon = lineToPolygonItem(QLineF(lastDrawnPoint, scenePos), mPreviousWidth, width);
-                        addItem(mTempPolygon);
+                    // Don't draw segments smaller than a certain length. This can help with performance
+                    // (less polygons to draw) but mostly with making the curve look smooth.
+
+                    qreal antiScaleRatio = 1./(UBApplication::boardController->systemScaleFactor() * UBApplication::boardController->currentZoom());
+                    qreal MIN_DISTANCE = 10*antiScaleRatio; // arbitrary. Move to settings if relevant.
+                    qreal distance = QLineF(mPreviousPoint, scenePos).length();
+
+                    mDistanceFromLastStrokePoint += distance;
+
+                    if (mDistanceFromLastStrokePoint > MIN_DISTANCE) {
+                        QList<QPair<QPointF, qreal> > newPoints = mCurrentStroke->addPoint(scenePos, width, interpolate);
+                        if (newPoints.length() > 1)
+                            drawCurve(newPoints);
+
+                        mDistanceFromLastStrokePoint = 0;
+                    }
+
+                    if (interpolate) {
+                        // Bezier curves aren't drawn all the way to the scenePos (they stop halfway between the previous and
+                        // current scenePos), so we add a line from the last drawn position in the stroke and the
+                        // scenePos, to make the drawing feel more responsive. This line is then deleted if a new segment is
+                        // added to the stroke. (Or it is added to the stroke when we stop drawing)
+
+                        if (mTempPolygon) {
+                            removeItem(mTempPolygon);
+                            mTempPolygon = NULL;
+                        }
+
+                        if (!mCurrentStroke->points().empty())
+                        {
+                            QPointF lastDrawnPoint = mCurrentStroke->points().last().first;
+
+                            mTempPolygon = lineToPolygonItem(QLineF(lastDrawnPoint, scenePos), mPreviousWidth, width);
+                            addItem(mTempPolygon);
+                        }
                     }
                 }
             }
@@ -782,27 +844,30 @@ bool UBGraphicsScene::inputDeviceRelease(int tool, Qt::KeyboardModifiers modifie
                 addPolygonItemToCurrentStroke(poly);
             }
 
-            int shapeMode = 0;
-            if (currentTool == UBStylusTool::Pen) {
-                shapeMode = UBSettings::settings()->boardPenShapeRecognitionMode->get().toInt();
-            } else if (currentTool == UBStylusTool::Marker) {
-                shapeMode = UBSettings::settings()->boardMarkerShapeRecognitionMode->get().toInt();
-            }
+            bool isStyledPen = (currentTool == UBStylusTool::Pen && dc->currentToolLineStyleIndex() != UBLineStyle::Solid);
+            if (!isStyledPen) {
+                int shapeMode = 0;
+                if (currentTool == UBStylusTool::Pen) {
+                    shapeMode = UBSettings::settings()->boardPenShapeRecognitionMode->get().toInt();
+                } else if (currentTool == UBStylusTool::Marker) {
+                    shapeMode = UBSettings::settings()->boardMarkerShapeRecognitionMode->get().toInt();
+                }
 
-            if (shapeMode == 2 && !mShapeLocked) {
-                if (!recognizeAndReplaceCurrentStroke(currentTool)) {
+                if (shapeMode == 2 && !mShapeLocked) {
+                    if (!recognizeAndReplaceCurrentStroke(currentTool)) {
+                        if ((currentTool == UBStylusTool::Pen && UBSettings::settings()->boardSimplifyPenStrokes->get().toBool())
+                            || (currentTool == UBStylusTool::Marker && UBSettings::settings()->boardSimplifyMarkerStrokes->get().toBool()))
+                        {
+                            simplifyCurrentStroke();
+                        }
+                    }
+                } else if (!mShapeLocked) {
+                    // replace the stroke by a simplified version of it
                     if ((currentTool == UBStylusTool::Pen && UBSettings::settings()->boardSimplifyPenStrokes->get().toBool())
                         || (currentTool == UBStylusTool::Marker && UBSettings::settings()->boardSimplifyMarkerStrokes->get().toBool()))
                     {
                         simplifyCurrentStroke();
                     }
-                }
-            } else if (!mShapeLocked) {
-                // replace the stroke by a simplified version of it
-                if ((currentTool == UBStylusTool::Pen && UBSettings::settings()->boardSimplifyPenStrokes->get().toBool())
-                    || (currentTool == UBStylusTool::Marker && UBSettings::settings()->boardSimplifyMarkerStrokes->get().toBool()))
-                {
-                    simplifyCurrentStroke();
                 }
             }
 
@@ -1023,17 +1088,57 @@ void UBGraphicsScene::drawLineTo(const QPointF &pEndPoint, const qreal &startWid
         initialWidth = mPreviousWidth;
 
     if (bLineStyle) {
-        QSetIterator<QGraphicsItem*> itItems(mAddedItems);
+        QList<QGraphicsItem*> itemsToRemove = mAddedItems.values();
+        mAddedItems.clear();
+        mpLastPolygon = NULL;
 
-        while (itItems.hasNext()) {
-            QGraphicsItem* item = itItems.next();
+        for (QGraphicsItem* item : itemsToRemove) {
+            UBGraphicsPolygonItem* poly = qgraphicsitem_cast<UBGraphicsPolygonItem*>(item);
+            if (poly) {
+                mPreviousPolygonItems.removeAll(poly);
+                if (poly->stroke() == mCurrentStroke && mCurrentStroke && mCurrentStroke->polygons().size() == 1) {
+                    mCurrentStroke = NULL;
+                }
+                poly->clearStroke();
+            }
             removeItem(item);
         }
-        mAddedItems.clear();
     }
 
-    UBGraphicsPolygonItem *polygonItem = lineToPolygonItem(QLineF(mPreviousPoint, pEndPoint), initialWidth, endWidth);
-    addPolygonItemToCurrentStroke(polygonItem);
+    int lineStyle = UBDrawingController::drawingController()->currentToolLineStyleIndex();
+    if (lineStyle != UBLineStyle::Solid && endWidth > 0.0)
+    {
+        QLineF fullLine(mPreviousPoint, pEndPoint);
+        qreal totalLen = fullLine.length();
+
+        if (totalLen <= 1e-3)
+        {
+            UBGraphicsPolygonItem *polygonItem = polygonToPolygonItem(
+                UBGeometryUtils::lineToPolygon(fullLine, initialWidth, endWidth));
+            addPolygonItemToCurrentStroke(polygonItem);
+        }
+        else
+        {
+            qreal dashLen = (lineStyle == UBLineStyle::Dashed) ? (endWidth * 4.0) : qMax(endWidth * 0.1, 0.01);
+            qreal gapLen = endWidth * 2.5;
+            qreal period = dashLen + gapLen;
+
+            for (qreal d = 0.0; d < totalLen; d += period)
+            {
+                qreal dEnd = qMin(d + dashLen, totalLen);
+                QPointF p0 = fullLine.pointAt(d / totalLen);
+                QPointF p1 = fullLine.pointAt(dEnd / totalLen);
+                UBGraphicsPolygonItem *polygonItem = polygonToPolygonItem(
+                    UBGeometryUtils::lineToPolygon(QLineF(p0, p1), initialWidth, endWidth));
+                addPolygonItemToCurrentStroke(polygonItem);
+            }
+        }
+    }
+    else
+    {
+        UBGraphicsPolygonItem *polygonItem = lineToPolygonItem(QLineF(mPreviousPoint, pEndPoint), initialWidth, endWidth);
+        addPolygonItemToCurrentStroke(polygonItem);
+    }
 
     if (!bLineStyle) {
         mPreviousPoint = pEndPoint;

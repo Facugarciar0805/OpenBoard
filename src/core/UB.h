@@ -84,6 +84,14 @@ struct UBWidth
     };
 };
 
+struct UBLineStyle
+{
+    enum Enum
+    {
+        Solid = 0, Dashed, Dotted
+    };
+};
+
 struct UBZoom
 {
     enum Enum
