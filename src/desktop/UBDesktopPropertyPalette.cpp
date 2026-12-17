@@ -119,7 +119,7 @@ UBDesktopPenPalette::UBDesktopPenPalette(QWidget *parent, UBRightPalette* rightP
     connect(UBDrawingController::drawingController(), SIGNAL(lineStyleIndexChanged(int)), lineStyleChoice, SLOT(setCurrentIndex(int)));
     connect(UBDrawingController::drawingController(), SIGNAL(lineStyleIndexChanged(int)), this, SLOT(close()));
 
-    int initialLineStyle = qBound(0, UBSettings::settings()->penLineStyleIndex(), lineStyleActions.size() - 1);
+    int initialLineStyle = qBound(0, UBSettings::settings()->penLineStyleIndex(), static_cast<int>(lineStyleActions.size()) - 1);
     lineStyleChoice->setCurrentIndex(initialLineStyle);
 
     layout()->addWidget(lineStyleChoice);

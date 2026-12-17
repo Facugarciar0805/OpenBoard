@@ -1088,7 +1088,7 @@ void UBGraphicsScene::drawLineTo(const QPointF &pEndPoint, const qreal &startWid
         initialWidth = mPreviousWidth;
 
     if (bLineStyle) {
-        QList<QGraphicsItem*> itemsToRemove = mAddedItems.values();
+        QSet<QGraphicsItem*> itemsToRemove = mAddedItems;
         mAddedItems.clear();
         mpLastPolygon = NULL;
 
