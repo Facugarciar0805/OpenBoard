@@ -131,14 +131,13 @@ class UBGraphicsPolygonItem : public QGraphicsPolygonItem, public UBItem
 
         void setStroke(UBGraphicsStroke* stroke);
         UBGraphicsStroke* stroke() const;
+        void clearStroke();
 
     protected:
         void paint ( QPainter * painter, const QStyleOptionGraphicsItem * option, QWidget * widget);
 
 
     private:
-
-        void clearStroke();
 
         bool mHasAlpha;
 
