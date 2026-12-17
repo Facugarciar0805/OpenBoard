@@ -35,8 +35,8 @@ def is_macho(p):
     except Exception:
         return False
 
-def step_1_copy_skeleton():
-    print("\n[1/5] Armando estructura del .app y recursos...")
+def step_1_copy_skeleton(short_version="1.8.0"):
+    print(f"\n[1/5] Armando estructura del .app (version {short_version}) y recursos...")
     os.makedirs(MACOS_DIR, exist_ok=True)
     os.makedirs(RESOURCES_DIR, exist_ok=True)
     os.makedirs(FRAMEWORKS_DIR, exist_ok=True)
@@ -53,7 +53,7 @@ def step_1_copy_skeleton():
     plist_src = os.path.join(REPO_ROOT, "resources/macx/Info.plist")
     plist_dst = os.path.join(CONTENTS_DIR, "Info.plist")
     with open(plist_src, "r") as f:
-        content = f.read().replace("@SHORT_VERSION@", "1.8.0")
+        content = f.read().replace("@SHORT_VERSION@", short_version)
     with open(plist_dst, "w") as f:
         f.write(content)
 
@@ -207,7 +207,8 @@ def step_5_create_zip(zip_name):
 
 def main():
     zip_name = sys.argv[1] if len(sys.argv) > 1 else "OpenBoard-macOS-AppleSilicon.zip"
-    step_1_copy_skeleton()
+    short_version = sys.argv[2] if len(sys.argv) > 2 else "1.8.0"
+    step_1_copy_skeleton(short_version)
     step_2_macdeployqt()
     step_3_make_fully_portable()
     step_4_codesign()

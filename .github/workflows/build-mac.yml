@@ -1,12 +1,23 @@
-name: Build macOS Apple Silicon
+name: Build & Release macOS (Apple Silicon)
 
-on: 
+on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Tag de release opcional (ej: v1.8.1-custom). Si se deja vacio, solo sube el Artifact sin publicar Release."
+        required: false
+        default: ""
+        type: string
+      prerelease:
+        description: "Marcar la Release como pre-release"
+        required: false
+        default: true
+        type: boolean
   push:
     branches:
       - local/full-dev
     tags:
-      - 'v*'
+      - "v*"
 
 permissions:
   contents: write
@@ -17,11 +28,44 @@ jobs:
     runs-on: macos-14
 
     steps:
-      # 1. Clona tu código en la máquina virtual
+      # 1. Clona el repositorio
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Instala las dependencias necesarias con Homebrew (sin auto-update lento)
+      # 2. Resuelve metadata de version, tag y nombre del ZIP
+      - name: Resolve release metadata
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            RELEASE_TAG="${GITHUB_REF_NAME}"
+            SHOULD_RELEASE="true"
+            IS_PRERELEASE="true"
+          elif [[ -n "${{ inputs.release_tag }}" ]]; then
+            RELEASE_TAG="${{ inputs.release_tag }}"
+            SHOULD_RELEASE="true"
+            IS_PRERELEASE="${{ inputs.prerelease }}"
+          else
+            RELEASE_TAG=""
+            SHOULD_RELEASE="false"
+            IS_PRERELEASE="true"
+          fi
+
+          if [[ -n "${RELEASE_TAG}" ]]; then
+            SHORT_VERSION="${RELEASE_TAG#v}"
+            ZIP_NAME="OpenBoard-${RELEASE_TAG}-macOS-arm64.zip"
+          else
+            SHORT_VERSION="1.8.0-dev"
+            ZIP_NAME="OpenBoard-dev-macOS-arm64.zip"
+          fi
+
+          echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+          echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "short_version=${SHORT_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+
+      # 3. Instala dependencias via Homebrew (sin auto-update ni cleanup lento)
       - name: Install dependencies via Homebrew
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
@@ -29,34 +73,56 @@ jobs:
         run: |
           brew install qt@6 poppler quazip ffmpeg openssl@3 cmake ninja
 
-      # 3. Configura y compila con CMake
+      # 4. Configura y compila con CMake
       - name: Build with CMake
         run: |
           export PKG_CONFIG_PATH="/opt/homebrew/lib/pkgconfig:/opt/homebrew/share/pkgconfig:/opt/homebrew/opt/openssl@3/lib/pkgconfig:$PKG_CONFIG_PATH"
           cmake -S . -B build \
+            -G Ninja \
             -DQT_VERSION=6 \
             -DCMAKE_CXX_STANDARD=20 \
             -DCMAKE_PREFIX_PATH="/opt/homebrew/opt/qt6;/opt/homebrew"
           cmake --build build -j$(sysctl -n hw.ncpu)
 
-      # 4. Empaqueta todo con el script que creamos recién
+      # 5. Empaqueta el .app portable, firma ad-hoc y comprime en .zip
       - name: Package portable .app and .zip
         run: |
-          python3 release_scripts/osx/package_portable_mac.py OpenBoard-macOS-AppleSilicon.zip
+          python3 release_scripts/osx/package_portable_mac.py \
+            "${{ steps.meta.outputs.zip_name }}" \
+            "${{ steps.meta.outputs.short_version }}"
 
-      # 5. Guarda el ZIP como artefacto descargable (y si es un tag, crea la Release)
+      # 6. Sube el ZIP como Artifact (siempre disponible en la corrida de Actions)
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: OpenBoard-macOS-AppleSilicon
-          path: build/OpenBoard-macOS-AppleSilicon.zip
+          name: ${{ steps.meta.outputs.zip_name }}
+          path: build/${{ steps.meta.outputs.zip_name }}
 
-      - name: Create Release
-        if: startsWith(github.ref, 'refs/tags/')
+      # 7. Publica la GitHub Release automaticamente (por tag v* o release_tag manual)
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.should_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          files: build/OpenBoard-macOS-AppleSilicon.zip
+          tag_name: ${{ steps.meta.outputs.release_tag }}
+          name: "OpenBoard ${{ steps.meta.outputs.release_tag }} (macOS Apple Silicon)"
+          files: build/${{ steps.meta.outputs.zip_name }}
           draft: false
-          prerelease: true
+          prerelease: ${{ steps.meta.outputs.is_prerelease == 'true' }}
+          generate_release_notes: true
+          body: |
+            Build para macOS con Apple Silicon (M1 o mas nuevo).
+
+            ## Como instalar y abrir en macOS
+
+            1. **Descomprimi** el archivo `.zip` descargado.
+            2. **Move `OpenBoard.app`** a tu carpeta **Aplicaciones** (`/Applications`).
+            3. Abri la **Terminal** y ejecuta el siguiente comando para quitar la cuarentena de macOS:
+
+            ```bash
+            xattr -cr /Applications/OpenBoard.app
+            ```
+
+            > [!WARNING]
+            > Si ya usabas la version oficial 1.7.x de OpenBoard, hace un backup de `~/Library/Application Support/OpenBoard` antes de abrir esta version por primera vez.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
