@@ -395,6 +395,31 @@ void UBBoardController::setupToolbar()
     mMainWindow->boardToolBar->insertWidget(mMainWindow->actionBackgrounds, lineWidthChoice);
 
     //-----------------------------------------------------------//
+    // Setup line style choice widget
+    QList<QAction *> lineStyleActions;
+    lineStyleActions.append(mMainWindow->actionLineSolid);
+    lineStyleActions.append(mMainWindow->actionLineDashed);
+    lineStyleActions.append(mMainWindow->actionLineDotted);
+
+    UBToolbarButtonGroup *lineStyleChoice =
+            new UBToolbarButtonGroup(mMainWindow->boardToolBar, lineStyleActions);
+
+    connect(settings->appToolBarDisplayText, SIGNAL(changed(QVariant)), lineStyleChoice, SLOT(displayText(QVariant)));
+
+    connect(lineStyleChoice, SIGNAL(activated(int))
+            , UBDrawingController::drawingController(), SLOT(setLineStyleIndex(int)));
+
+    connect(UBDrawingController::drawingController(), SIGNAL(lineStyleIndexChanged(int))
+            , lineStyleChoice, SLOT(setCurrentIndex(int)));
+
+    lineStyleChoice->displayText(QVariant(settings->appToolBarDisplayText->get().toBool()));
+    int initialLineStyle = qBound(0, settings->penLineStyleIndex(), lineStyleActions.size() - 1);
+    lineStyleChoice->setCurrentIndex(initialLineStyle);
+    lineStyleActions.at(initialLineStyle)->setChecked(true);
+
+    mMainWindow->boardToolBar->insertWidget(mMainWindow->actionBackgrounds, lineStyleChoice);
+
+    //-----------------------------------------------------------//
     // Setup eraser width choice widget
 
     QList<QAction *> eraserWidthActions;

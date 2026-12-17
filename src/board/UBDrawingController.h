@@ -56,6 +56,7 @@ class UBDrawingController : public QObject
         bool isSnappingTool() const;
 
         int currentToolWidthIndex();
+        int currentToolLineStyleIndex();
         qreal currentToolWidth();
         int currentToolColorIndex();
         QColor currentToolColor();
@@ -80,6 +81,7 @@ class UBDrawingController : public QObject
 
         void setStylusTool(int tool);
         void setLineWidthIndex(int index);
+        void setLineStyleIndex(int index);
         void setColorIndex(int index);
         void setEraserWidthIndex(int index);
         void refreshColorPalette();
@@ -89,6 +91,7 @@ class UBDrawingController : public QObject
         void colorPaletteChanged();
 
         void lineWidthIndexChanged(int index);
+        void lineStyleIndexChanged(int index);
         void colorIndexChanged(int index);
 
     private:

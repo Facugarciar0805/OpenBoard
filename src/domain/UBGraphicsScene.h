@@ -479,6 +479,10 @@ signals:
         UBSelectionFrame *mSelectionFrame;
 
         UBGraphicsCache* mGraphicsCache;
+
+        qreal mDashDistance;
+        bool mDashDrawing;
+        QPointF mDashLastPoint;
 };
 
 

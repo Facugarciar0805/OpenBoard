@@ -73,6 +73,9 @@
         <file>images/toolbar/smallPen.png</file>
         <file>images/toolbar/mediumPen.png</file>
         <file>images/toolbar/largePen.png</file>
+        <file>images/toolbar/solidLine.png</file>
+        <file>images/toolbar/dashedLine.png</file>
+        <file>images/toolbar/dottedLine.png</file>
         <file>images/toolbar/color.png</file>
         <file>images/toolbar/smallEraser.png</file>
         <file>images/toolbar/mediumEraser.png</file>

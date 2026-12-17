@@ -113,6 +113,7 @@ void UBDrawingController::setStylusTool(int tool)
         if (tool == UBStylusTool::Pen || tool == UBStylusTool::Line)
         {
              emit lineWidthIndexChanged(UBSettings::settings()->penWidthIndex());
+             emit lineStyleIndexChanged(UBSettings::settings()->penLineStyleIndex());
              emit colorIndexChanged(UBSettings::settings()->penColorIndex());
         }
         else if (tool == UBStylusTool::Marker)
@@ -200,6 +201,15 @@ int UBDrawingController::currentToolWidthIndex()
 }
 
 
+int UBDrawingController::currentToolLineStyleIndex()
+{
+    if (stylusTool() == UBStylusTool::Pen || stylusTool() == UBStylusTool::Line)
+        return UBSettings::settings()->penLineStyleIndex();
+    else
+        return UBLineStyle::Solid;
+}
+
+
 qreal UBDrawingController::currentToolWidth()
 {
     if (stylusTool() == UBStylusTool::Pen || stylusTool() == UBStylusTool::Line)
@@ -230,6 +240,20 @@ void UBDrawingController::setLineWidthIndex(int index)
     }
 
     emit lineWidthIndexChanged(index);
+}
+
+
+void UBDrawingController::setLineStyleIndex(int index)
+{
+    UBSettings::settings()->setPenLineStyleIndex(index);
+
+    if (stylusTool() != UBStylusTool::Line
+        && stylusTool() != UBStylusTool::Selector)
+    {
+        setStylusTool(UBStylusTool::Pen);
+    }
+
+    emit lineStyleIndexChanged(index);
 }
 
 

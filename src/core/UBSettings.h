@@ -66,6 +66,7 @@ class UBSettings : public QObject
         void save();
 
         int penWidthIndex();
+        int penLineStyleIndex();
 
         qreal currentPenWidth();
 
@@ -448,6 +449,7 @@ class UBSettings : public QObject
     public slots:
 
         void setPenWidthIndex(int index);
+        void setPenLineStyleIndex(int index);
         void setPenColorIndex(int index);
 
         void setMarkerWidthIndex(int index);
