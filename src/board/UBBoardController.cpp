@@ -413,7 +413,7 @@ void UBBoardController::setupToolbar()
             , lineStyleChoice, SLOT(setCurrentIndex(int)));
 
     lineStyleChoice->displayText(QVariant(settings->appToolBarDisplayText->get().toBool()));
-    int initialLineStyle = qBound(0, settings->penLineStyleIndex(), lineStyleActions.size() - 1);
+    int initialLineStyle = qBound(0, settings->penLineStyleIndex(), static_cast<int>(lineStyleActions.size()) - 1);
     lineStyleChoice->setCurrentIndex(initialLineStyle);
     lineStyleActions.at(initialLineStyle)->setChecked(true);
 
