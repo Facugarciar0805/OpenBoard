@@ -187,6 +187,25 @@ def step_3_make_fully_portable():
                             if "/opt/homebrew" in rpath or "/usr/local" in rpath or "/Users/" in rpath:
                                 subprocess.run(["install_name_tool", "-delete_rpath", rpath, p], capture_output=True)
 
+            # Rewrite @rpath/<lib>.dylib inside Frameworks/*.dylib -> @loader_path/<lib>.dylib
+            if root == FRAMEWORKS_DIR and n.endswith(".dylib"):
+                out_deps = subprocess.run(["otool", "-L", p], capture_output=True, text=True).stdout.splitlines()[1:]
+                for dep_line in out_deps:
+                    parts = dep_line.strip().split()
+                    if not parts:
+                        continue
+                    dep = parts[0]
+                    if dep.startswith("@rpath/") and dep.endswith(".dylib"):
+                        base = os.path.basename(dep)
+                        if os.path.exists(os.path.join(FRAMEWORKS_DIR, base)):
+                            subprocess.run(["install_name_tool", "-change", dep, f"@loader_path/{base}", p], capture_output=True)
+
+    # 4. Asegurar @executable_path/../Frameworks en LC_RPATH del ejecutable principal
+    out_main_rpath = subprocess.run(["otool", "-l", main_bin], capture_output=True, text=True).stdout
+    if "@executable_path/../Frameworks" not in out_main_rpath:
+        subprocess.run(["install_name_tool", "-add_rpath", "@executable_path/../Frameworks", main_bin], capture_output=True)
+        print("  Added RPATH @executable_path/../Frameworks to OpenBoard")
+
 def step_4_codesign():
     print("\n[4/5] Firmando el bundle ad-hoc con codesign...")
     # Limpiar restos temporales
